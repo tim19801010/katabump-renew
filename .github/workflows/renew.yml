@@ -59,6 +59,15 @@ jobs:
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
           python3 app.py
         
+    - name: 📸 上传诊断截图
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: katabump-screenshots
+        path: '*.png'
+        retention-days: 3
+        if-no-files-found: ignore
+
     - name: 🧹 清理旧的工作流运行记录
       if: always()
       env:
