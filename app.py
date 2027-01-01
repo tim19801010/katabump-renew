@@ -202,45 +202,51 @@ def _activate_window():
 #     except Exception:
 #         os.system(f"xdotool mousemove {x} {y} click 1 2>/dev/null")
 
-#  人机验证处理（使用 SeleniumBase 内置 uc_gui_click_captcha）
+#  人机验证处理（移植 lunes-renew 的处理方式：先等静默通过，点一次耐心等 token，最多 3 次）
+def _wait_turnstile_token(sb, timeout=10) -> bool:
+    start = time.time()
+    while time.time() - start < timeout:
+        try:
+            if sb.execute_script(_SOLVED_JS):
+                return True
+        except Exception:
+            pass
+        time.sleep(1)
+    return False
+
 def handle_turnstile(sb) -> bool:
     print("🔍 处理 Cloudflare Turnstile 验证...")
-    time.sleep(2)
 
-    # 检查是否已静默通过
-    if sb.execute_script(_SOLVED_JS):
-        print("✅ 已静默通过")
+    # 等挑战 iframe 真正生成（组件初始化）
+    for _ in range(15):
+        try:
+            n = sb.execute_script(
+                "return document.querySelectorAll('iframe[src*=\"challenges.cloudflare.com\"]').length;")
+        except Exception:
+            n = 0
+        if n:
+            break
+        time.sleep(1)
+
+    # 先等静默通过
+    if _wait_turnstile_token(sb, timeout=5):
+        print("✅ Turnstile 已自动完成")
         return True
 
-    # 尝试展开 Turnstile（防止被父容器 overflow:hidden 裁剪）
-    for _ in range(3):
-        try: sb.execute_script(_EXPAND_JS)
-        except Exception: pass
-        time.sleep(0.5)
-
-    # 使用 SeleniumBase 内置 uc_gui_click_captcha 处理 Turnstile
-    # 该方法自动完成：检测验证码类型 → 定位 iframe → 计算坐标 → PyAutoGUI 平滑点击
-    for attempt in range(6):
-        if sb.execute_script(_SOLVED_JS):
-            print(f"✅ Turnstile 通过（第 {attempt} 次尝试）")
-            return True
-
-        print(f"🖱️ 第 {attempt + 1} 次调用 uc_gui_click_captcha...")
+    print("Turnstile 未自动完成，尝试点击...")
+    for attempt in range(3):
         try:
             sb.uc_gui_click_captcha()
+            print(f"🖱️ 点击验证码第 {attempt + 1} 次")
         except Exception as e:
-            print(f"⚠️ uc_gui_click_captcha 调用异常: {e}")
+            print(f"⚠️ 点击验证码异常 (第 {attempt + 1} 次): {e}")
+        time.sleep(2)
+        if _wait_turnstile_token(sb, timeout=10):
+            print("✅ Turnstile 验证成功")
+            return True
+        print(f"⚠️ 第 {attempt + 1} 次未通过")
 
-        # 等待验证结果（最多 8 秒）
-        for _ in range(16):
-            time.sleep(0.5)
-            if sb.execute_script(_SOLVED_JS):
-                print(f"✅ Turnstile 通过（第 {attempt + 1} 次尝试）")
-                return True
-
-        print(f"⚠️ 第 {attempt + 1} 次未通过，重试...")
-
-    print("  ❌ Turnstile 6 次均失败")
+    print("  ❌ Turnstile 多次尝试后仍未通过")
     return False
 
 #  账户登录
@@ -288,12 +294,12 @@ def login(sb) -> bool:
         pass
 
     print(f"📧 填写邮箱...")
-    js_fill_input(sb, 'input[type="email"]', EMAIL)
+    sb.type('input[type="email"]', EMAIL)
     time.sleep(1)
-    
+
     print("🔑 填写密码...")
-    js_fill_input(sb, 'input[type="password"]', PASSWORD)
-    time.sleep(3)
+    sb.type('input[type="password"]', PASSWORD)
+    time.sleep(1)
 
     # 等待 Turnstile 验证框出现（最多 10 秒）
     print("⏳ 等待 Turnstile 验证框出现...")
