@@ -22,9 +22,12 @@ jobs:
     - name: 🛠️ 安装系统依赖和python依赖
       run: |
         sudo apt-get update
-        sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk
-        pip install seleniumbase requests
-        seleniumbase install chromedriver
+        sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk ffmpeg unzip curl gnupg
+        wget -q -O /tmp/google-chrome-stable_current_amd64.deb \
+          https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+        sudo dpkg -i /tmp/google-chrome-stable_current_amd64.deb || sudo apt-get install -f -y
+        google-chrome --version || true
+        pip install seleniumbase==4.60.4 requests
 
     - name: ⚙ 设置代理 (sing-box 家宽节点)
       env:
