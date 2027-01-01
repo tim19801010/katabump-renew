@@ -312,11 +312,11 @@ def handle_turnstile(sb) -> bool:
                 cx = rect['x'] + 30
                 cy = rect['y'] + rect['h'] // 2
                 if attempt == 1:
-                    _gui_click_offset(sb, cx, cy)
-                    print(f"🖱️ GUI 偏移坐标点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
-                else:
                     _cdp_click(sb, cx, cy)
                     print(f"🖱️ CDP 点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
+                else:
+                    _gui_click_offset(sb, cx, cy + (10 if attempt == 2 else 0))
+                    print(f"🖱️ GUI 偏移坐标点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
             else:
                 sb.uc_gui_click_captcha()
                 print(f"🖱️ 点击验证码第 {attempt + 1} 次")
