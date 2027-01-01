@@ -243,6 +243,24 @@ _WIDGET_RECT_JS = """
 })()
 """
 
+
+def _cdp_click(sb, x, y):
+    """CDP 鼠标事件，页面视口坐标"""
+    for ev, btn in [("mouseMoved", "none"), ("mousePressed", "left"), ("mouseReleased", "left")]:
+        sb.driver.execute_cdp_cmd("Input.dispatchMouseEvent", {
+            "type": ev, "x": x, "y": y, "button": btn,
+            "clickCount": 1 if btn == "left" else 0,
+        })
+        time.sleep(0.15)
+
+def _gui_click_offset(sb, x, y):
+    """GUI 点击，页面坐标换算到屏幕坐标（加窗口偏移）"""
+    info = sb.execute_script(_WININFO_JS)
+    sx = x + (info.get('sx') or 0)
+    sy = y + (info.get('sy') or 0) + max(0, (info.get('oh') or 0) - (info.get('ih') or 0))
+    print(f"🔎 窗口信息 {info}，屏幕坐标 ({sx}, {sy})")
+    sb.uc_gui_click_x_y(sx, sy)
+
 #  人机验证处理（移植 lunes-renew 的处理方式：先等静默通过，点一次耐心等 token，最多 3 次）
 def _wait_turnstile_token(sb, timeout=10) -> bool:
     start = time.time()
@@ -293,8 +311,12 @@ def handle_turnstile(sb) -> bool:
             if rect:
                 cx = rect['x'] + 30
                 cy = rect['y'] + rect['h'] // 2
-                sb.uc_gui_click_x_y(cx, cy)
-                print(f"🖱️ 坐标点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
+                if attempt == 1:
+                    _gui_click_offset(sb, cx, cy)
+                    print(f"🖱️ GUI 偏移坐标点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
+                else:
+                    _cdp_click(sb, cx, cy)
+                    print(f"🖱️ CDP 点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
             else:
                 sb.uc_gui_click_captcha()
                 print(f"🖱️ 点击验证码第 {attempt + 1} 次")
