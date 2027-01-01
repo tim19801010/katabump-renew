@@ -224,6 +224,25 @@ def _diag(sb, label):
     except Exception as e:
         print(f"🔎 诊断[{label}] 失败: {e}")
 
+
+_WIDGET_RECT_JS = """
+(function(){
+    var ts = document.querySelector('input[name="cf-turnstile-response"]');
+    if (!ts) return null;
+    var el = ts;
+    for (var i = 0; i < 10; i++) {
+        el = el.parentElement;
+        if (!el) break;
+        var r = el.getBoundingClientRect();
+        if (r.width > 200 && r.height > 40) {
+            return {x: Math.round(r.x), y: Math.round(r.y),
+                    w: Math.round(r.width), h: Math.round(r.height)};
+        }
+    }
+    return null;
+})()
+"""
+
 #  人机验证处理（移植 lunes-renew 的处理方式：先等静默通过，点一次耐心等 token，最多 3 次）
 def _wait_turnstile_token(sb, timeout=10) -> bool:
     start = time.time()
@@ -262,9 +281,23 @@ def handle_turnstile(sb) -> bool:
         pass
     print("Turnstile 未自动完成，尝试点击...")
     for attempt in range(3):
+        # Katabump 的 Turnstile iframe 是 1x1 空 src（shadow DOM 渲染），
+        # uc_gui_click_captcha 定位不到；改按 widget 容器坐标点复选框
+        rect = None
         try:
-            sb.uc_gui_click_captcha()
-            print(f"🖱️ 点击验证码第 {attempt + 1} 次")
+            rect = sb.execute_script(_WIDGET_RECT_JS)
+        except Exception:
+            pass
+        print(f"🔎 widget 容器: {rect}")
+        try:
+            if rect:
+                cx = rect['x'] + 30
+                cy = rect['y'] + rect['h'] // 2
+                sb.uc_gui_click_x_y(cx, cy)
+                print(f"🖱️ 坐标点击复选框 ({cx}, {cy}) 第 {attempt + 1} 次")
+            else:
+                sb.uc_gui_click_captcha()
+                print(f"🖱️ 点击验证码第 {attempt + 1} 次")
         except Exception as e:
             print(f"⚠️ 点击验证码异常 (第 {attempt + 1} 次): {e}")
         time.sleep(2)
