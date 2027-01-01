@@ -202,6 +202,28 @@ def _activate_window():
 #     except Exception:
 #         os.system(f"xdotool mousemove {x} {y} click 1 2>/dev/null")
 
+
+_DIAG_JS = """
+(function(){
+    var iframes = document.querySelectorAll('iframe');
+    var info = [];
+    iframes.forEach(function(f){
+        var r = f.getBoundingClientRect();
+        info.push({src: (f.src||'').slice(0,80), w: Math.round(r.width), h: Math.round(r.height),
+                   x: Math.round(r.x), y: Math.round(r.y)});
+    });
+    var ts = document.querySelector('input[name="cf-turnstile-response"]');
+    return {iframes: info, token_len: ts ? (ts.value||'').length : -1,
+            url: location.href, title: document.title};
+})()
+"""
+
+def _diag(sb, label):
+    try:
+        print(f"🔎 诊断[{label}]: {sb.execute_script(_DIAG_JS)}")
+    except Exception as e:
+        print(f"🔎 诊断[{label}] 失败: {e}")
+
 #  人机验证处理（移植 lunes-renew 的处理方式：先等静默通过，点一次耐心等 token，最多 3 次）
 def _wait_turnstile_token(sb, timeout=10) -> bool:
     start = time.time()
@@ -233,6 +255,11 @@ def handle_turnstile(sb) -> bool:
         print("✅ Turnstile 已自动完成")
         return True
 
+    _diag(sb, "点击前")
+    try:
+        sb.save_screenshot("turnstile_before.png")
+    except Exception:
+        pass
     print("Turnstile 未自动完成，尝试点击...")
     for attempt in range(3):
         try:
@@ -245,7 +272,12 @@ def handle_turnstile(sb) -> bool:
             print("✅ Turnstile 验证成功")
             return True
         print(f"⚠️ 第 {attempt + 1} 次未通过")
+        _diag(sb, f"第{attempt + 1}次点击后")
 
+    try:
+        sb.save_screenshot("turnstile_after.png")
+    except Exception:
+        pass
     print("  ❌ Turnstile 多次尝试后仍未通过")
     return False
 
